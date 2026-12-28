@@ -41,23 +41,14 @@ jobs:
           set -euo pipefail
           umask 077
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/portfolio-adc.json"
-          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
-          node <<'NODE'
-          const env = process.env;
-          const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
-          url.searchParams.set('audience', 'https://iam.googleapis.com/' + env.PROVIDER);
-          const config = {
-            type: 'external_account',
-            audience: '//iam.googleapis.com/' + env.PROVIDER,
-            subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
-            token_url: 'https://sts.googleapis.com/v1/token',
-            service_account_impersonation_url: 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' + env.ACCOUNT + ':generateAccessToken',
-            credential_source: {
-              url: url.href,
-              headers: { Authorization: 'Bearer ' + env.ACTIONS_ID_TOKEN_REQUEST_TOKEN },
-              format: { type: 'json', subject_token_field_name: 'value' }
-            }
-          };
-          require('node:fs').writeFileSync(env.GOOGLE_APPLICATION_CREDENTIALS, JSON.stringify(config));
-          NODE
+          token_file="$RUNNER_TEMP/portfolio-oidc"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS" "$token_file"' EXIT
+          curl --silent --show-error --fail --get \
+            --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --data-urlencode "audience=https://iam.googleapis.com/$PROVIDER" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -erj .value > "$token_file"
+          gcloud iam workload-identity-pools create-cred-config "$PROVIDER" \
+            --service-account="$ACCOUNT" --credential-source-file="$token_file" \
+            --output-file="$GOOGLE_APPLICATION_CREDENTIALS"
+          gcloud auth application-default print-access-token >/dev/null
           "$RUNNER_TEMP/cli/node_modules/.bin/firebase" deploy --project portfolio-a710a --only hosting --non-interactive
