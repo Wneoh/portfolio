@@ -1,0 +1,43 @@
+name: Deploy portfolio to Firebase Hosting
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: portfolio-hosting-live
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies and Firebase CLI
+        run: |
+          npm ci
+          npm install --global firebase-tools@16.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: portfolio-a710a
+          workload_identity_provider: projects/518479748156/locations/global/workloadIdentityPools/portfolio-actions/providers/github
+          service_account: portfolio-hosting@portfolio-a710a.iam.gserviceaccount.com
+
+      # firebase.json builds dist/public in its predeploy hook.
+      - name: Build and release the live site
+        run: firebase deploy --project portfolio-a710a --only hosting --non-interactive

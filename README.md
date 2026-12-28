@@ -17,3 +17,9 @@ Serve the built site with the firebase.json headers. In browser developer tools,
 Run npm run preview and visit http://127.0.0.1:4173. Default mode stays offline for matching. The static Firebase deployment does not include the Node preview server or enable OpenAI.
 
 For optional paid topic selection, put OPENAI_API_KEY and VICTOR_OPENAI=1 in the ignored .env.local file at the project root, one assignment per line. Restart the preview and tick the OpenAI option inside the dialog. Do not put secrets in asset/, dist/ or chat. The server sends the current question and topic prompts to the Responses API with store disabled. Only a validated topic number is accepted. No chat history is sent. The preview allows 10 attempts per process, five seconds apart, including failed attempts. Restarting resets this limit. Keep this server local. Never expose it via a tunnel or use it as a production billing control.
+
+## Live deployments
+
+Push to master to publish https://portfolio-a710a.web.app. Review changes on another branch before merging if you want to avoid publishing a draft. The Firebase Hosting predeploy hook builds dist/public and keeps Ask Victor in on-device mode.
+
+The firebase-live.yml workflow authenticates through GitHub OIDC and Google Workload Identity Federation. The provider checks the repository and owner IDs, master ref, push event and workflow path. Update the provider before renaming the repository, branch or workflow. No service account key is required. Only trusted contributors should have write access to master.
