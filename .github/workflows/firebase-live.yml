@@ -17,27 +17,47 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
+      - name: Check out the exact public commit
+        run: |
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Install dependencies and Firebase CLI
         run: |
           npm ci
-          npm install --global firebase-tools@16.0.1
+          npm install --prefix "$RUNNER_TEMP/cli" firebase-tools@16.0.1
 
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
-        with:
-          project_id: portfolio-a710a
-          workload_identity_provider: projects/518479748156/locations/global/workloadIdentityPools/portfolio-actions/providers/github
-          service_account: portfolio-hosting@portfolio-a710a.iam.gserviceaccount.com
-
-      # firebase.json builds dist/public in its predeploy hook.
+      # The repository only allows first-party workflows. Use Google's
+      # external account credential format directly with GitHub's OIDC URL.
       - name: Build and release the live site
-        run: firebase deploy --project portfolio-a710a --only hosting --non-interactive
+        env:
+          PROVIDER: projects/518479748156/locations/global/workloadIdentityPools/portfolio-actions/providers/github
+          ACCOUNT: portfolio-hosting@portfolio-a710a.iam.gserviceaccount.com
+          GOOGLE_CLOUD_PROJECT: portfolio-a710a
+        run: |
+          set -euo pipefail
+          umask 077
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/portfolio-adc.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          node <<'NODE'
+          const env = process.env;
+          const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          url.searchParams.set('audience', 'https://iam.googleapis.com/' + env.PROVIDER);
+          const config = {
+            type: 'external_account',
+            audience: '//iam.googleapis.com/' + env.PROVIDER,
+            subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+            token_url: 'https://sts.googleapis.com/v1/token',
+            service_account_impersonation_url: 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' + env.ACCOUNT + ':generateAccessToken',
+            credential_source: {
+              url: url.href,
+              headers: { Authorization: 'Bearer ' + env.ACTIONS_ID_TOKEN_REQUEST_TOKEN },
+              format: { type: 'json', subject_token_field_name: 'value' }
+            }
+          };
+          require('node:fs').writeFileSync(env.GOOGLE_APPLICATION_CREDENTIALS, JSON.stringify(config));
+          NODE
+          "$RUNNER_TEMP/cli/node_modules/.bin/firebase" deploy --project portfolio-a710a --only hosting --non-interactive
