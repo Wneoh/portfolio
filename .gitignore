@@ -1,3 +1,7 @@
 dist/
 .firebase/
 firebase-debug.log*
+
+node_modules/
+.model-cache/
+.env*

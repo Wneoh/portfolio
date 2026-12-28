@@ -1,0 +1,1 @@
+{"name":"victor-portfolio","private":true,"scripts":{"build":"node scripts/prepare-hosting.cjs","preview":"npm run build && node --env-file-if-exists=.env.local scripts/preview.cjs"},"dependencies":{"sharp":"0.35.6"}}
